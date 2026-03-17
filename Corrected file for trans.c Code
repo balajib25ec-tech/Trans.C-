@@ -1,0 +1,270 @@
+#include <stdio.h>
+#include <stdlib.h>
+
+#define MAX_ACCOUNTS 100
+
+struct clientData
+{
+    unsigned int acctNum;
+    char lastName[15];
+    char firstName[10];
+    double balance;
+};
+
+// function prototypes
+unsigned int enterChoice(void);
+void initializeFile(FILE *fPtr);
+void textFile(FILE *readPtr);
+void updateRecord(FILE *fPtr);
+void newRecord(FILE *fPtr);
+void deleteRecord(FILE *fPtr);
+
+// -------------------- MAIN --------------------
+int main(void)
+{
+    FILE *cfPtr;
+
+    // try opening existing file
+    cfPtr = fopen("credit.dat", "rb+");
+
+    // if file doesn't exist, create and initialize
+    if (cfPtr == NULL)
+    {
+        cfPtr = fopen("credit.dat", "wb+");
+        if (cfPtr == NULL)
+        {
+            printf("File could not be created.\n");
+            return 1;
+        }
+        initializeFile(cfPtr);
+    }
+
+    unsigned int choice;
+
+    while ((choice = enterChoice()) != 5)
+    {
+        switch (choice)
+        {
+        case 1:
+            textFile(cfPtr);
+            break;
+        case 2:
+            updateRecord(cfPtr);
+            break;
+        case 3:
+            newRecord(cfPtr);
+            break;
+        case 4:
+            deleteRecord(cfPtr);
+            break;
+        default:
+            printf("Invalid choice.\n");
+        }
+    }
+
+    fclose(cfPtr);
+    return 0;
+}
+
+// -------------------- INITIALIZE FILE --------------------
+void initializeFile(FILE *fPtr)
+{
+    struct clientData blank = {0, "", "", 0.0};
+
+    rewind(fPtr);
+
+    for (int i = 0; i < MAX_ACCOUNTS; i++)
+    {
+        fwrite(&blank, sizeof(struct clientData), 1, fPtr);
+    }
+}
+
+// -------------------- MENU --------------------
+unsigned int enterChoice(void)
+{
+    unsigned int choice;
+
+    printf("\n1 - Export to text file\n");
+    printf("2 - Update account\n");
+    printf("3 - Add new account\n");
+    printf("4 - Delete account\n");
+    printf("5 - Exit\n");
+    printf("? ");
+
+    scanf("%u", &choice);
+    return choice;
+}
+
+// -------------------- TEXT FILE --------------------
+void textFile(FILE *readPtr)
+{
+    FILE *writePtr;
+    struct clientData client;
+
+    writePtr = fopen("accounts.txt", "w");
+    if (writePtr == NULL)
+    {
+        printf("File could not be created.\n");
+        return;
+    }
+
+    rewind(readPtr);
+
+    fprintf(writePtr, "%-6s%-16s%-11s%10s\n",
+            "Acct", "Last Name", "First Name", "Balance");
+
+    while (fread(&client, sizeof(struct clientData), 1, readPtr) == 1)
+    {
+        if (client.acctNum != 0)
+        {
+            fprintf(writePtr, "%-6u%-16s%-11s%10.2f\n",
+                    client.acctNum,
+                    client.lastName,
+                    client.firstName,
+                    client.balance);
+        }
+    }
+
+    fclose(writePtr);
+    printf("accounts.txt created successfully.\n");
+}
+
+// -------------------- UPDATE RECORD --------------------
+void updateRecord(FILE *fPtr)
+{
+    unsigned int account;
+    double transaction;
+    struct clientData client;
+
+    printf("Enter account to update (1 - 100): ");
+    scanf("%u", &account);
+
+    if (account < 1 || account > MAX_ACCOUNTS)
+    {
+        printf("Invalid account number.\n");
+        return;
+    }
+
+    fseek(fPtr, (account - 1) * sizeof(struct clientData), SEEK_SET);
+
+    if (fread(&client, sizeof(struct clientData), 1, fPtr) != 1)
+    {
+        printf("Error reading record.\n");
+        return;
+    }
+
+    if (client.acctNum == 0)
+    {
+        printf("Account does not exist.\n");
+        return;
+    }
+
+    printf("Current balance: %.2f\n", client.balance);
+
+    printf("Enter transaction (+credit / -debit): ");
+    scanf("%lf", &transaction);
+
+    client.balance += transaction;
+
+    fseek(fPtr, -(long)sizeof(struct clientData), SEEK_CUR);
+
+    if (fwrite(&client, sizeof(struct clientData), 1, fPtr) != 1)
+    {
+        printf("Error updating record.\n");
+    }
+    else
+    {
+        printf("Updated balance: %.2f\n", client.balance);
+    }
+}
+
+// -------------------- NEW RECORD --------------------
+void newRecord(FILE *fPtr)
+{
+    unsigned int account;
+    struct clientData client;
+
+    printf("Enter new account number (1 - 100): ");
+    scanf("%u", &account);
+
+    if (account < 1 || account > MAX_ACCOUNTS)
+    {
+        printf("Invalid account number.\n");
+        return;
+    }
+
+    fseek(fPtr, (account - 1) * sizeof(struct clientData), SEEK_SET);
+
+    if (fread(&client, sizeof(struct clientData), 1, fPtr) != 1)
+    {
+        printf("Error reading record.\n");
+        return;
+    }
+
+    if (client.acctNum != 0)
+    {
+        printf("Account already exists.\n");
+        return;
+    }
+
+    printf("Enter last name, first name, balance:\n");
+    scanf("%14s %9s %lf",
+          client.lastName,
+          client.firstName,
+          &client.balance);
+
+    client.acctNum = account;
+
+    fseek(fPtr, (account - 1) * sizeof(struct clientData), SEEK_SET);
+
+    if (fwrite(&client, sizeof(struct clientData), 1, fPtr) != 1)
+    {
+        printf("Error writing record.\n");
+    }
+    else
+    {
+        printf("Account created successfully.\n");
+    }
+}
+
+// -------------------- DELETE RECORD --------------------
+void deleteRecord(FILE *fPtr)
+{
+    unsigned int account;
+    struct clientData client;
+    struct clientData blank = {0, "", "", 0.0};
+
+    printf("Enter account number to delete (1 - 100): ");
+    scanf("%u", &account);
+
+    if (account < 1 || account > MAX_ACCOUNTS)
+    {
+        printf("Invalid account number.\n");
+        return;
+    }
+
+    fseek(fPtr, (account - 1) * sizeof(struct clientData), SEEK_SET);
+
+    if (fread(&client, sizeof(struct clientData), 1, fPtr) != 1)
+    {
+        printf("Error reading record.\n");
+        return;
+    }
+
+    if (client.acctNum == 0)
+    {
+        printf("Account does not exist.\n");
+        return;
+    }
+
+    fseek(fPtr, (account - 1) * sizeof(struct clientData), SEEK_SET);
+
+    if (fwrite(&blank, sizeof(struct clientData), 1, fPtr) != 1)
+    {
+        printf("Error deleting record.\n");
+    }
+    else
+    {
+        printf("Account deleted successfully.\n");
+    }
+}
